@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>AEMET - Avisos de fenómenos meteorológicos adversos - España</title>
+    <link>https://www.aemet.es/es/eltiempo/prediccion/avisos</link>
+    <description>Avisos de fenómenos meteorológicos adversos según el Plan Meteoalerta de la Agencia Estatal de Meteorología (AEMET) para España.</description>
+    <language>es</language>
+    <copyright>https://www.aemet.es/es/nota_legal</copyright>
+    <pubDate>Mon,  7 Dec 2026 07:56:43 +0000</pubDate>
+    <lastBuildDate>Mon,  7 Dec 2026 07:56:43 +0000</lastBuildDate>
+    <image>
+      <title>AEMET - Avisos de fenómenos meteorológicos adversos - España</title>
+      <link>https://www.aemet.es/es/eltiempo/prediccion/avisos</link>
+      <url>https://www.aemet.es/imagenes/gif/logo_AEMET_web.gif</url>
+    </image>
+    <item>
+      <title>Estado completo de avisos para España</title>
+      <description>Fichero tar.gz que contiene todos los avisos para Península, Illes Balears, Ceuta y Melilla de 08:56 07-12-2026 CET (UTC+1) a 23:59 09-12-2026 CET (UTC+1), y para Canarias de 07:56 07-12-2026 WET (UTC) a 23:59 09-12-2026 WET (UTC).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261207075643_AFAE.tar.gz</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261207075643_AFAE.tar.gz</guid>
+      <pubDate>Mon,  7 Dec 2026 07:56:43 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Litoral sur de Alicante</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel amarillo de 08:00 07-12-2026 CET (UTC+1) a 11:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261207075643_AFAZ770303PRP10711.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261207075643_AFAZ770303PRP10711.xml</guid>
+      <pubDate>Mon,  7 Dec 2026 07:56:43 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Costeros. Ampurdán</title>
+      <description>Aviso de costeros de nivel amarillo de 06:00 09-12-2026 CET (UTC+1) a 23:59 09-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206225001_AFAZ691703COCO0923.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206225001_AFAZ691703COCO0923.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 22:50:01 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel naranja. Lluvias. Sol y Guadalhorce</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel naranja de 21:00 06-12-2026 CET (UTC+1) a 23:59 06-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206205115_AFAZ612903PRP10623.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206205115_AFAZ612903PRP10623.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 20:51:15 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Sol y Guadalhorce</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel amarillo de 00:00 07-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206205115_AFAZ612903PRP10709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206205115_AFAZ612903PRP10709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 20:51:15 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. La Mancha albaceteña</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 08-12-2026 CET (UTC+1) a 09:59 08-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206180503_AFAZ680201NINI0809.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206180503_AFAZ680201NINI0809.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 18:05:03 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. La Mancha de Ciudad Real</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 08-12-2026 CET (UTC+1) a 09:59 08-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206180503_AFAZ681302NINI0809.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206180503_AFAZ681302NINI0809.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 18:05:03 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. Valle del Guadiana</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 08-12-2026 CET (UTC+1) a 09:59 08-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206180503_AFAZ681303NINI0809.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206180503_AFAZ681303NINI0809.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 18:05:03 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. La Mancha toledana</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 08-12-2026 CET (UTC+1) a 09:59 08-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206180503_AFAZ684504NINI0809.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206180503_AFAZ684504NINI0809.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 18:05:03 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Sol y Guadalhorce</title>
+      <description>Aviso de precipitación acumulada en 12 horas de nivel amarillo de 21:00 06-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206175550_AFAZ612903PRP20709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206175550_AFAZ612903PRP20709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 17:55:50 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. Noroeste de Murcia</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 07-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206175434_AFAZ733002NINI0709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206175434_AFAZ733002NINI0709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 17:54:34 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. Alcaraz y Segura</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 07-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206174648_AFAZ680202NINI0709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206174648_AFAZ680202NINI0709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 17:46:48 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Ceuta</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel amarillo de 20:00 06-12-2026 CET (UTC+1) a 20:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206104102_AFAZ785101PRP10720.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206104102_AFAZ785101PRP10720.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:41:02 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Ceuta</title>
+      <description>Aviso de precipitación acumulada en 12 horas de nivel amarillo de 20:00 06-12-2026 CET (UTC+1) a 20:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206104102_AFAZ785101PRP20720.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206104102_AFAZ785101PRP20720.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:41:02 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Litoral norte de Alicante</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel amarillo de 08:00 07-12-2026 CET (UTC+1) a 11:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206103311_AFAZ770301PRP10711.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206103311_AFAZ770301PRP10711.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:33:11 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Litoral sur de Valencia</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel amarillo de 08:00 07-12-2026 CET (UTC+1) a 11:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206103311_AFAZ774604PRP10711.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206103311_AFAZ774604PRP10711.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:33:11 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Litoral norte de Alicante</title>
+      <description>Aviso de precipitación acumulada en 12 horas de nivel amarillo de 08:00 07-12-2026 CET (UTC+1) a 11:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206103311_AFAZ770301PRP20711.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206103311_AFAZ770301PRP20711.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:33:11 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Litoral sur de Valencia</title>
+      <description>Aviso de precipitación acumulada en 12 horas de nivel amarillo de 08:00 07-12-2026 CET (UTC+1) a 11:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206103311_AFAZ774604PRP20711.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206103311_AFAZ774604PRP20711.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:33:11 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. Centro de Lugo</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 07-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206101325_AFAZ712702NINI0709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206101325_AFAZ712702NINI0709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:13:25 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. La Mancha albaceteña</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 07-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206100300_AFAZ680201NINI0709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206100300_AFAZ680201NINI0709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:03:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Nieblas. Parameras de Molina</title>
+      <description>Aviso de visibilidad de nivel amarillo de 00:00 07-12-2026 CET (UTC+1) a 09:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206100300_AFAZ681902NINI0709.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206100300_AFAZ681902NINI0709.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 10:03:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Estrecho</title>
+      <description>Aviso de precipitación acumulada en una hora de nivel amarillo de 20:00 06-12-2026 CET (UTC+1) a 20:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206084641_AFAZ611104PRP10720.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206084641_AFAZ611104PRP10720.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 08:46:41 +0000</pubDate>
+    </item>
+    <item>
+      <title>Aviso. Nivel amarillo. Lluvias. Estrecho</title>
+      <description>Aviso de precipitación acumulada en 12 horas de nivel amarillo de 20:00 06-12-2026 CET (UTC+1) a 20:59 07-12-2026 CET (UTC+1).</description>
+      <link>https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261206084641_AFAZ611104PRP20720.xml</link>
+      <guid isPermaLink="false">Z_CAP_C_LEMM_20261206084641_AFAZ611104PRP20720.xml</guid>
+      <pubDate>Sun,  6 Dec 2026 08:46:41 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

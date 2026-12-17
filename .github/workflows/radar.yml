@@ -72,6 +72,13 @@ jobs:
         with:
           path: data
           key: radar-${{ github.run_id }}-${{ github.run_attempt }}
+      # Warnings (CAP) per AEMET zone from the public channel: no API key. It is read right before the site is built,
+      # not at the start of a run that can last 25 minutes. A failed read keeps the previous avisos.json.
+      - name: Avisos AEMET (CAP)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python avisos.py
       # Publish whatever is good even if the OPERA step failed (the last good radar manifest is preserved).
       - if: ${{ !cancelled() }}
         run: python scripts/build_site.py data site
