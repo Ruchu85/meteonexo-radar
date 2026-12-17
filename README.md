@@ -19,11 +19,20 @@ Bajo la lluvia del radar se dibujan las nubes del infrarrojo de Meteosat (MTG, 1
 
 `model.py` publica en `model/` la precipitación prevista (mm/h) y la nubosidad del modelo ICON-EU del Deutscher Wetterdienst, horaria hasta +78 h y cada 3 h hasta +120 h, cuando DWD termina una pasada (00/06/12/18 UTC). Si falla, el radar se publica igualmente y se conserva el pronóstico anterior.
 
+## Avisos meteorológicos (CAP de AEMET)
+
+`avisos.py` lee el canal público de avisos de AEMET (RSS + fichero CAP de `www.aemet.es`; no usa clave ni OpenData) justo antes de construir el sitio y publica `avisos.json`: avisos por zona de aviso, con la hora de la última comprobación correcta (`checked_at`), la hora del fichero de AEMET (`source_time`) y la atribución. Solo se reescribe si toda la lectura ha ido bien; si falla, se conserva el fichero anterior con su hora antigua. Solo lista las zonas que trae el fichero de AEMET (47-58 de las 182 en las capturas de diciembre de 2026). Niveles según el anexo CAP de AEMET: `Minor` verde, `Moderate` amarillo, `Severe` naranja, `Extreme` rojo.
+
+- `avisos-zonas.json`: tabla oficial de AEMET (Plan Meteoalerta, edición de agosto de 2017) de código INE de municipio a zona de aviso.
+- `avisos-registro.json`: registro de 21 días del retraso entre la comprobación y la construcción del sitio.
+
 ## Fuente y licencia de los datos
 
 Datos de radar: [EUMETNET OPERA](https://eumetnet.github.io/openradardata-documentation/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Procesado (reproyección por vecino más próximo, recorte, escala de color y extrapolación) por MeteoNexo.
 
 Nubes: © EUMETSAT (Meteosat).
+
+Avisos: [AEMET](https://www.aemet.es/es/eltiempo/prediccion/avisos), avisos Meteoalerta en formato CAP; procesado por MeteoNexo.
 
 Pronóstico: Quelle: [Deutscher Wetterdienst](https://opendata.dwd.de/weather/nwp/icon-eu/) (DL-DE-BY-2.0 / GeoNutzV), modelo ICON-EU; recortado, reproyectado y coloreado por MeteoNexo.
 
