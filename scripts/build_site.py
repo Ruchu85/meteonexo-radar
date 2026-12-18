@@ -9,7 +9,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import avisos
+try:
+    import avisos
+except Exception as error:  # a failure in the warnings module must never stop the radar publishing
+    avisos = None
+    print(f'avisos: import failed: {error!r}', file=sys.stderr)
 
 data, site = Path(sys.argv[1]), Path(sys.argv[2])
 manifest = json.loads((data / 'manifest.json').read_text())
@@ -21,12 +25,16 @@ for name in ('manifest.json', 'health.json', 'home-weather.json', 'forecasts.jso
     if (data / name).exists():
         shutil.copy2(data / name, site / name)
 # Warnings per AEMET zone (avisos.py), the INE -> zone table and the delay log. Copied as they are: a failed read
-# in this run leaves the previous avisos.json (with its own old checked_at).
-for name in ('avisos.json', 'avisos-zonas.json'):
-    source = data / name if (data / name).exists() else Path(__file__).resolve().parents[1] / name
-    if source.exists():
-        shutil.copy2(source, site / name)
-avisos.record_delay(data, site)
+# in this run leaves the previous avisos.json (with its own old checked_at). Any error here is only logged.
+try:
+    for name in ('avisos.json', 'avisos-zonas.json'):
+        source = data / name if (data / name).exists() else Path(__file__).resolve().parents[1] / name
+        if source.exists():
+            shutil.copy2(source, site / name)
+    if avisos is not None:
+        avisos.record_delay(data, site)
+except Exception as error:
+    print(f'avisos: skipped: {error!r}', file=sys.stderr)
 # Forecast of every municipality (municipios.py): one small file each, read by the site instead of AEMET.
 if (data / 'municipios' / 'index.json').exists():
     shutil.copytree(data / 'municipios', site / 'municipios', dirs_exist_ok=True)
