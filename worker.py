@@ -33,7 +33,9 @@ from rasterio.transform import from_origin, from_bounds
 from rasterio.warp import reproject, transform, Resampling
 
 UTC=dt.timezone.utc
-SOURCE='https://s3.waw3-1.cloudferro.com/openradar-24h/'
+# EUMETNET Open Radar Data moved the bucket from CloudFerro to EUMETSAT's cloud (the old bucket is empty
+# since mid-November 2026): https://eumetnet.github.io/openradardata-documentation/
+SOURCE='https://s3.r1.cloud.eumetsat.int/openradar-24h/'
 BOUNDS=(-11.5,34.5,5.5,45.6)
 MAX_FILE=96*1024*1024
 STOPS=np.array([5,15,25,35,45,55,65],dtype=np.float32)
@@ -62,7 +64,7 @@ class SourceEmpty(RuntimeError):
 def request_bytes(s,url,*,limit=MAX_FILE,params=None):
     # Every upstream URL is constructed here; no client-supplied fetch/proxy URLs.
     parsed=urlparse(url)
-    if parsed.scheme!='https' or parsed.netloc!='s3.waw3-1.cloudferro.com' or not parsed.path.startswith('/openradar-24h/'):
+    if parsed.scheme!='https' or parsed.netloc!='s3.r1.cloud.eumetsat.int' or not parsed.path.startswith('/openradar-24h/'):
         raise ValueError('Unexpected source URL')
     with s.get(url,params=params,timeout=(15,90),stream=True,allow_redirects=False) as response:
         response.raise_for_status()
