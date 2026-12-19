@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """ICON-EU (DWD open data) precipitation + cloud forecast -> Web Mercator PNG sequence.
 
-Source: Deutscher Wetterdienst open data, ICON-EU regular lat-lon grid (0.0625 deg, ~6.5 km),
-hourly to +78 h and 3-hourly to +120 h for the 00/06/12/18 UTC runs. Licence: free use including
+Source: Deutscher Wetterdienst open data, ICON-EU on its native triangular grid (~6.5 km), hourly to
++78 h and 3-hourly to +120 h for the 00/06/12/18 UTC runs. Since December 2026 DWD serves it only from
+the v1 tree (weather/nwp/v1/m/icon-eu/p/<VAR>/r/<run>/s/PT<hhh>H00M.grib2, uncompressed, unstructured
+grid); the old regular lat-lon tree (weather/nwp/icon-eu/grib/) answers 404. Cell coordinates come with
+every run as CLAT/CLON, so the cells around Iberia are triangulated once per run and every field is
+interpolated linearly to the radar's Web Mercator frame. Licence: free use including
 commercial, attribution "Quelle: Deutscher Wetterdienst" (GeoNutzV / DL-DE-BY-2.0).
 
 Output (in <output>/model): one PNG per valid time with clouds (grey) under precipitation rate
@@ -11,7 +15,6 @@ A failed or incomplete run never replaces the previous valid manifest.
 """
 from __future__ import annotations
 import argparse
-import bz2
 import datetime as dt
 import json
 import logging
@@ -28,11 +31,11 @@ from PIL import Image
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from rasterio.transform import from_bounds, from_origin
-from rasterio.warp import reproject, transform, Resampling
+from rasterio.warp import transform
+from scipy.spatial import Delaunay
 
 UTC = dt.timezone.utc
-SOURCE = 'https://opendata.dwd.de/weather/nwp/icon-eu/grib/'
+SOURCE = 'https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/'
 RUNS = ('00', '06', '12', '18')               # the runs that reach +120 h
 STEPS = list(range(0, 79)) + list(range(81, 121, 3))
 BOUNDS = (-11.5, 34.5, 5.5, 45.6)             # same extent as the radar, so the viewer reuses it
@@ -41,10 +44,11 @@ WIDTH = 1024
 RATE_STOPS = np.array([0.1, 0.5, 1, 2, 4, 8, 15, 30], dtype=np.float32)
 RATE_COLORS = np.array([[168, 214, 240], [110, 180, 232], [55, 135, 215], [30, 90, 190],
                         [250, 210, 70], [245, 140, 50], [220, 50, 70], [160, 60, 170]], dtype=np.float32)
-FILE_RE = re.compile(r'icon-eu_europe_regular-lat-lon_single-level_(\d{10})_(\d{3})_TOT_PREC\.grib2\.bz2')
+RUN_RE = re.compile(r'href="(\d{4}-\d{2}-\d{2})T(\d{2})%3A00/"')
+STEP_RE = re.compile(r'PT(\d{3})H00M\.grib2')
 LOG = logging.getLogger('meteonexo.model')
 # Bump when the rendering changes: an already processed run is rendered again with the new look.
-RENDER_VERSION = 2
+RENDER_VERSION = 3
 
 
 def iso(value): return value.astimezone(UTC).isoformat(timespec='seconds').replace('+00:00', 'Z')
@@ -60,7 +64,7 @@ def session():
 def fetch(s, url, limit=16 * 1024 * 1024):
     # Only DWD's open-data tree can be requested; every URL is built here.
     u = urlparse(url)
-    if u.scheme != 'https' or u.netloc != 'opendata.dwd.de' or not u.path.startswith('/weather/nwp/icon-eu/grib/'):
+    if u.scheme != 'https' or u.netloc != 'opendata.dwd.de' or not u.path.startswith('/weather/nwp/v1/m/icon-eu/p/'):
         raise ValueError('Unexpected source URL')
     r = s.get(url, timeout=(15, 120), allow_redirects=False)
     r.raise_for_status()
@@ -69,63 +73,85 @@ def fetch(s, url, limit=16 * 1024 * 1024):
     return r.content
 
 
+def run_url(var, run):
+    """Directory of one variable and run: .../<VAR>/r/2026-12-18T00%3A00/s/"""
+    return f"{SOURCE}{var}/r/{run.strftime('%Y-%m-%dT%H')}%3A00/s/"
+
+
+def step_url(var, run, step):
+    return f'{run_url(var, run)}PT{step:03d}H00M.grib2'
+
+
 def complete_runs(s):
-    """Runs (datetime) whose TOT_PREC directory already lists every step up to +120 h."""
-    found = []
-    for hh in RUNS:
-        listing = fetch(s, f'{SOURCE}{hh}/tot_prec/', limit=4 * 1024 * 1024).decode('utf8', 'replace')
-        by_run = {}
-        for run, step in FILE_RE.findall(listing):
-            by_run.setdefault(run, set()).add(int(step))
-        for run, steps in by_run.items():
-            if set(STEPS) <= steps:
-                found.append(dt.datetime.strptime(run, '%Y%m%d%H').replace(tzinfo=UTC))
-    return sorted(set(found))
+    """Newest 00/06/12/18 run whose TOT_PREC directory already lists every step up to +120 h.
+
+    Candidates are checked newest first (at most three listings) and the first complete one wins."""
+    listing = fetch(s, f'{SOURCE}TOT_PREC/r/', limit=1024 * 1024).decode('utf8', 'replace')
+    runs = sorted({dt.datetime.strptime(f'{d}{h}', '%Y-%m-%d%H').replace(tzinfo=UTC)
+                   for d, h in RUN_RE.findall(listing) if h in RUNS}, reverse=True)
+    for run in runs[:3]:
+        steps = {int(x) for x in STEP_RE.findall(fetch(s, run_url('TOT_PREC', run), limit=1024 * 1024).decode('utf8', 'replace'))}
+        if set(STEPS) <= steps:
+            return [run]
+    return []
 
 
-def decode(grib_bz2):
-    """GRIB2 message -> (values[nj, ni] north-up, west, north, dx, dy)."""
+def decode(grib):
+    """GRIB2 message on the ICON unstructured grid -> (values[ncells] float32 with NaN, grid uuid)."""
     import eccodes
-    h = eccodes.codes_new_from_message(bz2.decompress(grib_bz2))
+    h = eccodes.codes_new_from_message(grib)
     try:
-        g = lambda k: eccodes.codes_get(h, k)
-        ni, nj = g('Ni'), g('Nj')
-        if ni * nj > 4_000_000:
+        n = eccodes.codes_get(h, 'numberOfDataPoints')
+        if n > 4_000_000:
             raise ValueError('Unexpected grid size')
-        vals = eccodes.codes_get_values(h).astype(np.float32).reshape(nj, ni)
-        missing = g('missingValue')
-        vals[vals == missing] = np.nan
-        lat0, lat1 = g('latitudeOfFirstGridPointInDegrees'), g('latitudeOfLastGridPointInDegrees')
-        lon0 = g('longitudeOfFirstGridPointInDegrees')
-        if lon0 > 180:
-            lon0 -= 360
-        dx, dy = g('iDirectionIncrementInDegrees'), g('jDirectionIncrementInDegrees')
-        if g('jScansPositively') == 1:          # south-up -> north-up
-            vals = vals[::-1]
-        north = max(lat0, lat1)
-        return vals, lon0, north, dx, dy
+        vals = eccodes.codes_get_values(h).astype(np.float32)
+        vals[vals == eccodes.codes_get(h, 'missingValue')] = np.nan
+        uuid = eccodes.codes_get_string(h, 'uuidOfHGrid') if eccodes.codes_is_defined(h, 'uuidOfHGrid') else ''
+        return vals, uuid
     finally:
         eccodes.codes_release(h)
 
 
-def crop(vals, west, north, dx, dy, margin=1.0):
-    """Cut the Iberia window (+margin) out of the European grid to keep reprojection cheap."""
-    c0 = max(0, int((BOUNDS[0] - margin - west) / dx)); c1 = min(vals.shape[1], int((BOUNDS[2] + margin - west) / dx) + 1)
-    r0 = max(0, int((north - (BOUNDS[3] + margin)) / dy)); r1 = min(vals.shape[0], int((north - (BOUNDS[1] - margin)) / dy) + 1)
-    if c1 - c0 < 10 or r1 - r0 < 10:
-        raise ValueError('Model grid does not cover the radar extent')
-    # Grid values are cell centres: the outer edge is half a cell further out.
-    return vals[r0:r1, c0:c1], from_origin(west + c0 * dx - dx / 2, north - r0 * dy + dy / 2, dx, dy)
-
-
-def to_mercator(vals, src_transform, width=WIDTH):
+def output_shape(width=WIDTH):
+    """Height of the Web Mercator frame for the radar extent (same frame as the radar images)."""
     xx, yy = transform('EPSG:4326', 'EPSG:3857', [BOUNDS[0], BOUNDS[2]], [BOUNDS[1], BOUNDS[3]])
-    height = round(width * (yy[1] - yy[0]) / (xx[1] - xx[0]))
-    out = np.full((height, width), np.nan, dtype=np.float32)
-    reproject(vals, out, src_transform=src_transform, src_crs='EPSG:4326',
-              dst_transform=from_bounds(xx[0], yy[0], xx[1], yy[1], width, height), dst_crs='EPSG:3857',
-              src_nodata=np.nan, dst_nodata=np.nan, resampling=Resampling.bilinear)
-    return out
+    return round(width * (yy[1] - yy[0]) / (xx[1] - xx[0])), width, xx, yy
+
+
+class Regridder:
+    """Linear interpolation from scattered model cells (lat, lon in degrees) to the Mercator frame.
+
+    Only cells inside the radar extent plus a margin are triangulated; pixels outside the
+    triangulation stay NaN. Built once per run and applied to every field of that run."""
+
+    def __init__(self, lat, lon, width=WIDTH, margin=1.0):
+        lon = np.where(lon > 180, lon - 360, lon)
+        keep = np.flatnonzero((lon >= BOUNDS[0] - margin) & (lon <= BOUNDS[2] + margin) &
+                              (lat >= BOUNDS[1] - margin) & (lat <= BOUNDS[3] + margin) &
+                              np.isfinite(lat) & np.isfinite(lon))
+        if keep.size < 100:
+            raise ValueError('Model grid does not cover the radar extent')
+        h, w, xx, yy = output_shape(width)
+        px = xx[0] + (np.arange(w) + 0.5) * (xx[1] - xx[0]) / w
+        py = yy[1] - (np.arange(h) + 0.5) * (yy[1] - yy[0]) / h      # row 0 = north, like the radar
+        mx, my = np.meshgrid(px, py)
+        plon, plat = transform('EPSG:3857', 'EPSG:4326', mx.ravel().tolist(), my.ravel().tolist())
+        pts = np.column_stack([plon, plat])
+        tri = Delaunay(np.column_stack([lon[keep], lat[keep]]))
+        simplex = tri.find_simplex(pts)
+        inside = simplex >= 0
+        t = tri.transform[simplex[inside]]
+        b = np.einsum('ijk,ik->ij', t[:, :2], pts[inside] - t[:, 2])
+        self.weights = np.column_stack([b, 1 - b.sum(axis=1)]).astype(np.float32)
+        self.cells = keep[tri.simplices[simplex[inside]]]
+        self.inside, self.shape, self.ncells = inside, (h, w), lat.size
+
+    def __call__(self, vals):
+        if vals.size != self.ncells:
+            raise ValueError('Field and coordinates come from different grids')
+        out = np.full(self.shape[0] * self.shape[1], np.nan, dtype=np.float32)
+        out[self.inside] = (vals[self.cells] * self.weights).sum(axis=1)
+        return out.reshape(self.shape)
 
 
 def render(rate, clouds):
@@ -176,16 +202,21 @@ def rates(totals):
 
 
 def process(s, run, output, base):
-    stamp = run.strftime('%Y%m%d%H'); hh = run.strftime('%H')
+    stamp = run.strftime('%Y%m%d%H')
+    lat, grid = decode(fetch(s, step_url('CLAT', run, 0)))
+    lon, grid_lon = decode(fetch(s, step_url('CLON', run, 0)))
+    if grid != grid_lon:
+        raise ValueError('CLAT and CLON describe different grids')
+    regrid = Regridder(lat, lon)
     totals, clouds = {}, {}
     for step in STEPS:
-        for var, store in (('tot_prec', totals), ('clct', clouds)):
-            if var == 'clct' and step == 0:
+        for var, store in (('TOT_PREC', totals), ('CLCT', clouds)):
+            if var == 'CLCT' and step == 0:
                 continue
-            name = f'icon-eu_europe_regular-lat-lon_single-level_{stamp}_{step:03d}_{var.upper()}.grib2.bz2'
-            vals, west, north, dx, dy = decode(fetch(s, f'{SOURCE}{hh}/{var}/{name}'))
-            cut, src = crop(vals, west, north, dx, dy)
-            store[step] = to_mercator(cut, src)
+            vals, uuid = decode(fetch(s, step_url(var, run, step)))
+            if grid and uuid and uuid != grid:
+                raise ValueError(f'{var} +{step} h is not on the grid of CLAT/CLON')
+            store[step] = regrid(vals)
     frames = []
     for step, rate in rates(totals).items():
         valid = run + dt.timedelta(hours=step)
@@ -201,8 +232,8 @@ def manifest(run, frames, now):
     return {'version': 1, 'renderVersion': RENDER_VERSION, 'product': 'ICON-EU', 'quantity': 'precipitation_rate', 'unit': 'mm/h', 'projection': 'EPSG:3857',
             'bounds': list(BOUNDS), 'run': iso(run), 'generatedAt': iso(now), 'frames': frames,
             'source': 'Deutscher Wetterdienst (DWD), modelo ICON-EU', 'license': 'DL-DE-BY-2.0 / GeoNutzV',
-            'sourceUrl': 'https://opendata.dwd.de/weather/nwp/icon-eu/',
-            'processing': 'Recorte de Peninsula y Baleares, reproyeccion bilineal a Web Mercator, tasa media por intervalo y escala de color de TiempoEn.'}
+            'sourceUrl': 'https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/',
+            'processing': 'Recorte de Peninsula y Baleares, interpolacion lineal desde la rejilla nativa de ICON a Web Mercator, tasa media por intervalo y escala de color de TiempoEn.'}
 
 
 def main():

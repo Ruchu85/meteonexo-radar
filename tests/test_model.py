@@ -35,31 +35,43 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(rgba[1, 1, 3], 245); self.assertEqual(rgba[2, 2, :3].tolist(), m.RATE_COLORS[-1].astype(int).tolist())
         self.assertEqual(rgba[3, 3, 3], 170, 'overcast sky is a translucent slate grey'); self.assertEqual(rgba[3, 2, 3], 0)
 
-    def test_crop_keeps_the_radar_extent_with_cell_edges(self):
-        # Synthetic ICON-EU-like grid: 0.0625 deg, west -23.5, north 70.5
-        vals = np.arange(657 * 1377, dtype=np.float32).reshape(657, 1377)
-        cut, tr = m.crop(vals, -23.5, 70.5, 0.0625, 0.0625)
-        self.assertLessEqual(tr.c, m.BOUNDS[0] - 0.9); self.assertGreaterEqual(tr.f, m.BOUNDS[3] + 0.9)
-        self.assertGreaterEqual(tr.c + cut.shape[1] * 0.0625, m.BOUNDS[2] + 0.9)
-        self.assertLessEqual(tr.f - cut.shape[0] * 0.0625, m.BOUNDS[1] - 0.9)
+    def test_regridder_interpolates_scattered_cells_to_the_radar_frame(self):
+        # Synthetic unstructured grid: scattered cells over Iberia plus far-away cells that must be ignored.
+        rng = np.random.default_rng(0)
+        lat = np.concatenate([rng.uniform(32, 48, 6000), [60.0, 65.0]])
+        lon = np.concatenate([rng.uniform(-14, 8, 6000), [20.0, 300.0]])     # 300 deg = -60 deg
+        field = (2 * lon + lat).astype(np.float32)                         # linear -> exact interpolation
+        g = m.Regridder(lat, lon, width=128)
+        out = g(field)
+        h, w, _, _ = m.output_shape(128)
+        self.assertEqual(out.shape, (h, w)); self.assertTrue(np.isfinite(out).all())
+        # North-west corner pixel ~ (-11.5, 45.6) and south-east ~ (5.5, 34.5)
+        self.assertAlmostEqual(float(out[0, 0]), 2 * -11.5 + 45.6, delta=0.5)
+        self.assertAlmostEqual(float(out[-1, -1]), 2 * 5.5 + 34.5, delta=0.5)
         with self.assertRaises(ValueError):
-            m.crop(vals[:5, :5], -23.5, 70.5, 0.0625, 0.0625)
+            g(field[:10])
 
-    def test_mercator_output_matches_radar_frame_shape(self):
-        vals = np.ones((300, 400), dtype=np.float32)
-        out = m.to_mercator(vals, m.from_origin(-13, 47, 0.0625, 0.0625), width=256)
-        self.assertEqual(out.shape[1], 256); self.assertTrue(np.nanmin(out) == 1)
+    def test_regridder_needs_cells_over_the_radar_extent(self):
+        with self.assertRaises(ValueError):
+            m.Regridder(np.array([60.0, 61, 62] * 50), np.array([20.0, 21, 22] * 50), width=64)
+
+    def test_urls_follow_the_dwd_v1_tree(self):
+        self.assertEqual(m.step_url('TOT_PREC', RUN, 7),
+                         'https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/TOT_PREC/r/2026-10-26T12%3A00/s/PT007H00M.grib2')
 
     def test_only_complete_runs_are_used(self):
-        def listing(*_a, **_k):
-            files = [f'icon-eu_europe_regular-lat-lon_single-level_2026102612_{s:03d}_TOT_PREC.grib2.bz2' for s in m.STEPS]
-            files += [f'icon-eu_europe_regular-lat-lon_single-level_2026102618_{s:03d}_TOT_PREC.grib2.bz2' for s in m.STEPS[:40]]
-            return ''.join(f'<a href="{f}">' for f in files).encode()
+        def listing(_s, url, **_k):
+            if url.endswith('/TOT_PREC/r/'):
+                runs = ['2026-10-26T09', '2026-10-26T12', '2026-10-26T15', '2026-10-26T18']
+                return ''.join(f'<a href="{r}%3A00/">' for r in runs).encode()
+            n = len(m.STEPS) if '2026-10-26T12' in url else 40
+            return ''.join(f'<a href="PT{x:03d}H00M.grib2">' for x in m.STEPS[:n]).encode()
         with patch.object(m, 'fetch', side_effect=listing):
-            self.assertEqual(m.complete_runs(None), [RUN])
+            self.assertEqual(m.complete_runs(None), [RUN], '18 UTC incomplete, 15 UTC is not a long run, 12 UTC complete')
 
     def test_source_cannot_be_an_arbitrary_proxy(self):
-        for url in ['https://evil.example/x', 'http://opendata.dwd.de/weather/nwp/icon-eu/grib/', 'https://opendata.dwd.de/other/']:
+        for url in ['https://evil.example/x', 'http://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/',
+                    'https://opendata.dwd.de/other/', 'https://opendata.dwd.de/weather/nwp/icon-eu/grib/']:
             with self.assertRaises(ValueError):
                 m.fetch(None, url)
 
