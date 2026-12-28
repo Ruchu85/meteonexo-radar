@@ -24,6 +24,7 @@ import argparse
 import json
 import logging
 import math
+import multiprocessing
 import os
 import re
 import shutil
@@ -119,13 +120,30 @@ def base_name(param):
     return re.sub(r'^(m[xn]2t|10fg)\d$', r'\1', param)
 
 
+def ask(address, headers=None, status=200, length=None):
+    """A complete reply. A connection that breaks half way is tried again, like an incomplete one."""
+    import requests
+    problem = ''
+    for attempt in range(4):
+        if attempt:
+            time.sleep(2 * attempt - 1)
+        try:
+            reply = session().get(address, headers=headers, timeout=120)
+        except requests.RequestException as error:
+            problem = type(error).__name__
+            continue
+        if reply.status_code == status and length in (None, len(reply.content)):
+            return reply
+        problem = f'status {reply.status_code}, {len(reply.content)} bytes'
+    raise RuntimeError(f'{address}: {problem}')
+
+
 def read_step(args):
     """Runs in a worker process: downloads the wanted fields of one file and keeps the towns' grid points."""
     run, kind, step, wanted, points = args
     import eccodes
     address = url(run, kind, step)
-    reply = session().get(address + '.index', timeout=60)
-    reply.raise_for_status()
+    reply = ask(address + '.index')
     jobs = []
     for line in reply.text.splitlines():
         item = json.loads(line)
@@ -135,12 +153,8 @@ def read_step(args):
 
     def download(job):
         name, number, offset, length = job
-        for attempt in range(4):
-            part = session().get(address + '.grib2', headers={'Range': f'bytes={offset}-{offset + length - 1}'}, timeout=120)
-            if part.status_code == 206 and len(part.content) == length:
-                return name, number, part.content
-            time.sleep(1 + 2 * attempt)
-        raise RuntimeError(f'{kind} +{step} h {name}: incomplete download')
+        part = ask(address + '.grib2', {'Range': f'bytes={offset}-{offset + length - 1}'}, 206, length)
+        return name, number, part.content
 
     out = {}
     with ThreadPoolExecutor(6) as pool:
@@ -245,8 +259,8 @@ def fetch(run, places, store, workers, backfill_from):
     n = len(places['codes'])
     detail_last = min(last_step(run), DETAIL_LAST)
     detail = steps_between(0, detail_last)
-    first_trend = run.date() + timedelta(days=DETAIL_DAYS)
-    trend_dates = [first_trend + timedelta(days=i) for i in range(TOTAL_DAYS - DETAIL_DAYS)] if last_step(run) == 360 else []
+    # From the last day in detail: it is the first one of the 15-day table until the date changes, and needs its margin.
+    trend_dates = [run.date() + timedelta(days=i) for i in range(DETAIL_DAYS - 1, TOTAL_DAYS)] if last_step(run) == 360 else []
 
     def step_at(day, hour):
         return int((datetime(day.year, day.month, day.day, tzinfo=UTC) + timedelta(hours=hour) - run).total_seconds() // 3600)
@@ -270,7 +284,8 @@ def fetch(run, places, store, workers, backfill_from):
             jobs += [(old, 'enfo', s, ('tp',), ens_pts) for s in {step, step - 3} if s > 0]
         end += timedelta(hours=3)
     done = {}
-    with ProcessPoolExecutor(workers) as pool:
+    # New processes, not copies of this one: a copy shares its open connections and the replies get mixed up.
+    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context('spawn')) as pool:
         for job, (step, out) in zip(jobs, pool.map(read_step, jobs)):
             done[job[0], job[1], step] = out
     LOG.info('%s: %d files read in %.0f s', iso(run), len(jobs), time.monotonic() - started)
@@ -545,9 +560,12 @@ def forecast(store, places, zone):
                      'periods': periods})
     last = days[-1]['date'] if days else ''
     for key in sorted(store['trend']):
+        f = {k: v[mask] for k, v in store['trend'][key].items()}
+        if key == last:
+            # Its figures come from the detailed run: the margin always holds them.
+            days[-1].update(maxLow=np.minimum(f['maxLow'], days[-1]['max']), maxHigh=np.maximum(f['maxHigh'], days[-1]['max']))
         if key <= last:
             continue
-        f = {k: v[mask] for k, v in store['trend'][key].items()}
         code = with_rain(cover_code(f['cloud']), f['p'] >= WET_DAY, f['mm'] >= 2, (f['max'] + f['min']) / 2 <= 1, np.zeros(mask.sum(), bool))
         days.append({'date': key, 'trend': True, 'max': f['max'], 'min': f['min'], 'maxLow': f['maxLow'], 'maxHigh': f['maxHigh'],
                      'code': code, 'p': f['p'], 'mm': f['mm']})
@@ -582,7 +600,7 @@ def entries(data, issued, fetched):
     ready = []
     for d in days:
         keep = {'date': d['date'], 'max': whole(d['max']), 'min': whole(d['min']), 'code': d['code'].astype(int).tolist(),
-                'p': fives(d['p']), 'mm': tenths(d['mm'])}
+                'p': fives(d['p']), 'mm': tenths(d['mm']), 'trend': d.get('trend', False)}
         for name in ('maxLow', 'maxHigh', 'wind', 'gust', 'feelsMax', 'feelsMin', 'rhMin', 'rhMax'):
             if name in d:
                 keep[name] = whole(d[name])
@@ -598,7 +616,9 @@ def entries(data, issued, fetched):
             day = {'date': d['date'], 'max': d['max'][i], 'min': d['min'][i], 'sky': describe(d['code'][i]), 'skyCode': str(d['code'][i]),
                    'rainProbability': d['p'][i], 'rainMm': d['mm'][i]}
             if 'maxLow' in d:
-                day.update(trend=True, maxLow=d['maxLow'][i], maxHigh=d['maxHigh'][i])
+                day.update(maxLow=d['maxLow'][i], maxHigh=d['maxHigh'][i])
+            if d['trend']:
+                day['trend'] = True
             else:
                 day.update(windSpeed=d['wind'][i], windDirection=WINDS[d['dir'][i]], gust=d['gust'][i], feelsMax=d['feelsMax'][i],
                            feelsMin=d['feelsMin'][i], humidityMin=d['rhMin'][i], humidityMax=d['rhMax'][i],

@@ -37,7 +37,7 @@ def store(rain_at=None, temperature=10.0, last=192):
         day = (RUN + timedelta(days=i)).date().isoformat()
         wet = rain_at is not None and (RUN + timedelta(hours=rain_at - 1)).date().isoformat() == day
         data['prob'][day] = flat(85 if wet else 0)
-    for i in range(8, 15):
+    for i in range(7, 15):
         data['trend'][(RUN + timedelta(days=i)).date().isoformat()] = {
             'p': flat(20), 'mm': flat(0.4), 'max': flat(12), 'min': flat(4), 'maxLow': flat(9), 'maxHigh': flat(15), 'cloud': flat(0.5)}
     return data
@@ -98,6 +98,9 @@ class Forecast(unittest.TestCase):
             days = entry['daily']['days']
             self.assertEqual([d['date'] for d in days], [(RUN + timedelta(days=i)).date().isoformat() for i in range(15)], code)
             self.assertEqual([bool(d.get('trend')) for d in days], [False] * 8 + [True] * 7)
+            # The margin starts on the eighth day, still in detail, and holds its maximum.
+            self.assertEqual(['maxLow' in d for d in days], [False] * 7 + [True] * 8)
+            self.assertEqual((days[7]['maxLow'], days[7]['max'], days[7]['maxHigh'], len(days[7]['periods'])), (9, 13, 15, 4))
             at = entry['hourly']['at']
             self.assertEqual(at, sorted(set(at)))
             self.assertEqual(at[24:72], list(range(24, 72)))
@@ -149,7 +152,7 @@ class Publishing(unittest.TestCase):
             path = Path(folder) / 'store.npz'
             ecmwf.save_store(path, store())
             back = ecmwf.load_store(path, 2)
-            self.assertEqual((back['run'], len(back['win']), len(back['trend'])), (ecmwf.iso(RUN), len(store()['win']), 7))
+            self.assertEqual((back['run'], len(back['win']), len(back['trend'])), (ecmwf.iso(RUN), len(store()['win']), 8))
             self.assertIsNone(ecmwf.load_store(path, 3)['run'])   # another list of towns: start again
 
     def test_files_replace_the_previous_ones(self):
