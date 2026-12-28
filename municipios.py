@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import aemet
+import provincias
 
 MIN_AGE = timedelta(minutes=55)
 DOWNLOAD_TIMEOUT = 60
@@ -181,6 +182,22 @@ def publish(folder, result, index):
             shutil.rmtree(staging)
 
 
+def publish_summary(folder, result, fetched_at):
+    """provincias.json for the weekend page. A failure only leaves the previous file, never stops the municipalities."""
+    try:
+        data = provincias.summary(result, fetched_at)
+        if not data['days']:
+            raise ValueError('no date covers every province')
+        temporary = folder / 'provincias.json.tmp'
+        temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+        os.replace(temporary, folder / 'provincias.json')
+        log(f"Province summary ready: {len(data['days'])} days")
+        return True
+    except Exception as error:
+        log(f'Province summary not published ({type(error).__name__}: {error}); the previous one stays')
+        return False
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser()
@@ -218,6 +235,7 @@ def main():
     if not publish(folder, result, index):
         return 1
     log(f'Municipality files ready: {len(result)}')
+    publish_summary(folder, result, fetched_at)
     return 0
 
 
