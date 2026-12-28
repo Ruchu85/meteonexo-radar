@@ -6,5 +6,7 @@ Pillow>=10.4,<13
 requests>=2.32,<3
 pysteps>=1.7,<2
 opencv-python-headless>=4.9,<5
-# GRIB2 decoding for the ICON-EU forecast (binary wheels on Linux)
+# GRIB2 decoding for the ICON-EU and ECMWF forecasts (binary wheels on Linux)
 eccodes>=2.38,<3
+# Interpolation of the ECMWF steps
+scipy>=1.11,<2

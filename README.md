@@ -46,3 +46,14 @@ python -m unittest discover -s tests -v
 ```
 
 El código fuente de este procesador se mantiene sincronizado con `radar/` del repositorio de la web.
+
+## Previsión ECMWF (`ecmwf.py`, `prevision.yml`)
+
+Previsión de los 8.122 municipios a partir de los [datos abiertos del ECMWF](https://www.ecmwf.int/en/forecasts/datasets/open-data) (CC BY 4.0), leídos de su copia pública en Google Cloud. Sin claves.
+
+- Pasada única de 0,1° (unos 9 km): temperatura, viento, rachas, nubes y humedad, 7 días. Conjunto de 50 pasadas de 0,25°: probabilidad y cantidad de lluvia, y la tendencia de los días 8 a 15.
+- `radar.yml` pregunta en cada ciclo si hay una pasada nueva completa (`ecmwf.py --check`) y lanza `prevision.yml`, que tarda unos minutos y guarda el resultado en la caché `ecmwf-`. El ciclo siguiente del radar lo copia a `prevision/` del sitio.
+- Ficheros: `prevision/municipios/<INE>.json`, `ciudades.json` (54 ciudades indexables), `portada.json`, `provincias.json` e `index.json` (pasada publicada).
+- `lugares.json`: código INE, coordenadas, altitud y huso de cada municipio.
+- Los pasos del modelo son de 3 horas: las horas intermedias se interpolan y la lluvia se da por tramos de 3 horas. El ECMWF no publica en abierto niebla, índice UV ni cota de nieve.
+- Si una pasada falla o trae valores imposibles, se conservan los ficheros anteriores.

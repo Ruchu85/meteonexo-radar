@@ -72,6 +72,25 @@ jobs:
         with:
           path: data
           key: radar-${{ github.run_id }}-${{ github.run_attempt }}
+      # Forecast of every municipality from ECMWF (prevision.yml does the work, about four times a day). Here its last
+      # result is only copied into the site, and the workflow is started when ECMWF has a newer complete run.
+      - uses: actions/cache/restore@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          path: ecmwf-data
+          key: ecmwf-${{ github.run_id }}
+          restore-keys: ecmwf-
+      - name: Prevision ECMWF (lanzar si hay pasada nueva)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python ecmwf.py --output ecmwf-data --check || exit 0
+          busy=$(gh run list -R "$GITHUB_REPOSITORY" --workflow prevision.yml --limit 5 --json status -q '[.[] | select(.status != "completed")] | length')
+          [ "$busy" = "0" ] && gh workflow run prevision.yml -R "$GITHUB_REPOSITORY" --ref main || echo "Ya hay una en marcha"
       # Warnings (CAP) per AEMET zone from the public channel: no API key. It is read right before the site is built,
       # not at the start of a run that can last 25 minutes. A failed read keeps the previous avisos.json.
       - name: Avisos AEMET (CAP)

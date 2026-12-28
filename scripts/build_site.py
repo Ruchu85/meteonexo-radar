@@ -38,6 +38,10 @@ except Exception as error:
 # Forecast of every municipality (municipios.py): one small file each, read by the site instead of AEMET.
 if (data / 'municipios' / 'index.json').exists():
     shutil.copytree(data / 'municipios', site / 'municipios', dirs_exist_ok=True)
+# ECMWF forecast of every municipality (ecmwf.py, prevision.yml): complete folder or nothing.
+forecast_folder = data.resolve().parent / 'ecmwf-data' / 'prevision'
+if (forecast_folder / 'index.json').exists():
+    shutil.copytree(forecast_folder, site / 'prevision', dirs_exist_ok=True)
 # ICON-EU forecast: manifest plus only the images it references.
 model_manifest = data / 'model' / 'manifest.json'
 if model_manifest.exists():
