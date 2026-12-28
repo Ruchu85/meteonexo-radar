@@ -5,14 +5,15 @@ Source: ECMWF open data, CC BY 4.0 (https://www.ecmwf.int/en/forecasts/datasets/
 public copy on Google Cloud. Two products of the same model are used:
 - the single high-resolution forecast (0.1 degrees, about 9 km): temperature, wind, gusts, clouds, humidity;
 - the ensemble, 50 runs of the model (0.25 degrees): probability and amount of rain, and the trend of
-  days 8 to 15 (median and spread of the 50 runs).
+  days 9 to 15 (median and spread of the 50 runs).
 
 What ECMWF publishes and what is derived here (the site's /metodologia page explains the same rules):
 - steps are 3-hourly up to +144 h and 6-hourly afterwards. The hourly values of the first three days are
   interpolated between those steps; rain is never split into hours: an hour carries its 3-hour block.
 - temperatures are corrected to the altitude of the town (LAPSE) because the model's ground is smoother.
-- probability of rain = share of the 50 runs with WET_MM or more in the period. Same threshold for a
-  block and for a day, so the day is never below any of its blocks.
+- probability of rain = share of the 50 runs with at least WET_MM in the period: 0.5 mm in a day, 0.3 mm in
+  six hours, 0.2 mm in three. A shorter period needs less, or a day of light rain would look dry hour by
+  hour. A day is never given less than any of its parts.
 - rain amount = mean of the 50 runs.
 - there is no fog, UV index or snow level in the open data, so none is given.
 
@@ -41,12 +42,15 @@ import provincias
 UTC = timezone.utc
 SOURCE = 'https://storage.googleapis.com/ecmwf-open-data'
 LAPSE = 0.0065                 # degrees per metre
-WET_MM = 0.5                   # a period counts as wet from this amount
-WET_BLOCK, WET_DAY = 40, 50    # probability from which the sky description mentions rain
-DETAIL_DAYS, TOTAL_DAYS, HOURLY_DAYS = 7, 15, 3
+WET_MM = {3: 0.2, 6: 0.3, 24: 0.5}  # hours: millimetres from which that period counts as wet
+# Probability from which the sky description mentions rain: what reads 40 % in a block or 50 % in a day.
+WET_BLOCK, WET_DAY = 37.5, 47.5
+# Eight days in detail: after midnight, with the run of the day before, the site still has seven.
+DETAIL_DAYS, TOTAL_DAYS, HOURLY_DAYS = 8, 15, 3
+DETAIL_LAST = 192              # hours
 MEMBERS = 50
 OPER = ('2t', '2d', 'mx2t', 'mn2t', '10u', '10v', '10fg', 'lcc', 'mcc', 'hcc', 'mucape')
-STORE_VERSION = 3
+STORE_VERSION = 4
 FOLDER = 'prevision'
 MIN_PLACES = 8000
 ZONES = (ZoneInfo('Europe/Madrid'), ZoneInfo('Atlantic/Canary'))
@@ -93,7 +97,7 @@ def last_step(run):
 
 def published(run):
     """True when the last step of both products is there: ECMWF uploads the steps in order."""
-    oper = min(last_step(run), 168)
+    oper = min(last_step(run), DETAIL_LAST)
     return all(session().head(url(run, kind, step) + '.index', timeout=30).status_code == 200
                for kind, step in (('oper', oper), ('enfo', last_step(run))))
 
@@ -220,8 +224,8 @@ def humidity(t, d):
     return np.clip(100 * np.exp(17.625 * d / (243.04 + d) - 17.625 * t / (243.04 + t)), 1, 100)
 
 
-def share_wet(amount):
-    return 100 * (amount >= WET_MM).mean(axis=0)
+def share_wet(amount, hours):
+    return 100 * (amount >= WET_MM[hours]).mean(axis=0)
 
 
 def local_date(moment, canary):
@@ -239,7 +243,7 @@ def fetch(run, places, store, workers, backfill_from):
     grids = {kind: grid_points(run, places, kind) for kind in ('oper', 'enfo')}
     (oper_pts, oper_warm), (ens_pts, ens_warm) = grids['oper'], grids['enfo']
     n = len(places['codes'])
-    detail_last = min(last_step(run), 168)
+    detail_last = min(last_step(run), DETAIL_LAST)
     detail = steps_between(0, detail_last)
     first_trend = run.date() + timedelta(days=DETAIL_DAYS)
     trend_dates = [first_trend + timedelta(days=i) for i in range(TOTAL_DAYS - DETAIL_DAYS)] if last_step(run) == 360 else []
@@ -275,12 +279,12 @@ def fetch(run, places, store, workers, backfill_from):
     rain = lambda r, s: zero if s <= 0 else done[r, 'enfo', s]['tp'] * 1000   # accumulated since the run, m to mm
     for end, old, step in gaps:
         amount = np.clip(rain(old, step) - rain(old, step - 3), 0, None)
-        store['win'][iso(end)] = {**oper_window(done[old, 'oper', step], 3, oper_warm), 'p': share_wet(amount), 'mm': amount.mean(axis=0)}
+        store['win'][iso(end)] = {**oper_window(done[old, 'oper', step], 3, oper_warm), 'p': share_wet(amount, 3), 'mm': amount.mean(axis=0)}
     blocks, previous = [], 0
     for step in detail:
         amount = np.clip(rain(run, step) - rain(run, previous), 0, None)
         end, length = run + timedelta(hours=step), step - previous
-        store['win'][iso(end)] = {**oper_window(done[run, 'oper', step], length, oper_warm), 'p': share_wet(amount), 'mm': amount.mean(axis=0)}
+        store['win'][iso(end)] = {**oper_window(done[run, 'oper', step], length, oper_warm), 'p': share_wet(amount, length), 'mm': amount.mean(axis=0)}
         blocks.append((end, length, amount))
         previous = step
     # Rain over a day or a quarter of a day needs each member's total, not the probabilities of its blocks.
@@ -299,7 +303,7 @@ def fetch(run, places, store, workers, backfill_from):
             continue  # the run ends before that day does: an older, complete figure is better
         mask = canary == zone
         target = store['prob'].setdefault(key, np.full(n, np.nan, dtype=np.float32))
-        target[mask] = share_wet(amount)[mask]
+        target[mask] = share_wet(amount, 6 if '/' in key else 24)[mask]
     for day in trend_dates:
         s0, s1, low, high, noon = (step_at(day, h) for h in (0, 24, 6, 18, 12))
         if s1 > last_step(run):
@@ -309,7 +313,7 @@ def fetch(run, places, store, workers, backfill_from):
         # Winter sunrise comes after 06 UTC: the minimum may fall in the 06-12 block.
         minima = np.minimum(done[run, 'enfo', low]['mn2t'], done[run, 'enfo', noon]['mn2t']) - 273.15 + ens_warm
         store['trend'][day.isoformat()] = {
-            'p': share_wet(amount), 'mm': amount.mean(axis=0), 'max': np.median(maxima, axis=0), 'min': np.median(minima, axis=0),
+            'p': share_wet(amount, 24), 'mm': amount.mean(axis=0), 'max': np.median(maxima, axis=0), 'min': np.median(minima, axis=0),
             'maxLow': np.percentile(maxima, 10, axis=0), 'maxHigh': np.percentile(maxima, 90, axis=0),
             'cloud': np.median(as_share(done[run, 'enfo', noon]['tcc']), axis=0)}
     store['run'] = iso(run)
@@ -506,22 +510,29 @@ def forecast(store, places, zone):
         key = day.isoformat()
         if key not in store['prob'] or not items:
             continue
-        probability = store['prob'][key][mask]
         winds = np.stack([w['wind'] for w in blocks])
         strongest = winds.argmax(axis=0)
         directions = np.stack([compass(w['u'], w['v']) for w in blocks])
         feels, rhs = np.stack([h['feels'] for h in items]), np.stack([h['rh'] for h in items])
-        periods = []
+        parts = []
         for quarter in range(4):
             part = [h for h in items if h['hour'] // 6 == quarter]
             inside = [w for w in blocks if (w['end'] - timedelta(hours=w['len'] / 2)).astimezone(tz).hour // 6 == quarter]
             p = store['prob'].get(f'{key}/{quarter}')
             if not part or not inside:
                 continue
-            p = np.max([w['p'] for w in inside], axis=0) if p is None or np.isnan(p[mask]).any() else p[mask]
+            most = np.max([w['p'] for w in inside], axis=0)
+            parts.append((quarter, part, inside, most if p is None or np.isnan(p[mask]).any() else np.maximum(p[mask], most)))
+        # A rainy day may have no single block at 40 %: then its likeliest block carries the rain, so that the
+        # day and its parts tell the same story.
+        likeliest = np.max([p for *_, p in parts], axis=0) if parts else np.zeros(mask.sum())
+        probability = np.maximum(store['prob'][key][mask], likeliest)
+        threshold = np.where(probability >= WET_DAY, np.minimum(WET_BLOCK, likeliest), WET_BLOCK)
+        periods = []
+        for quarter, part, inside, p in parts:
             part_wind = np.stack([w['wind'] for w in inside])
             top = part_wind.argmax(axis=0)
-            periods.append({'id': f'{quarter * 6:02d}-{quarter * 6 + 6:02d}', 'code': sky_of(inside, part, p, WET_BLOCK),
+            periods.append({'id': f'{quarter * 6:02d}-{quarter * 6 + 6:02d}', 'code': sky_of(inside, part, p, threshold),
                             'night': np.mean([h['night'] for h in part], axis=0) > 0.5, 'p': p, 'mm': np.sum([w['mm'] for w in inside], axis=0),
                             't': np.mean([h['t'] for h in part], axis=0), 'wind': part_wind.max(axis=0),
                             'dir': np.take_along_axis(np.stack([compass(w['u'], w['v']) for w in inside]), top[None], 0)[0],
@@ -635,10 +646,8 @@ def publish(folder, result, places, issued, fetched):
     for code, entry in result.items():
         write(staging / 'municipios' / f'{code}.json', entry)
     head = {'version': 2, 'source': 'ECMWF', 'issued': issued, 'generatedAt': fetched}
-    cities = {slug: result[places['codes'][i]] for slug, i in places['slugs'].items()}
-    write(staging / 'ciudades.json', {**head, 'cities': cities})
     write(staging / 'portada.json', {**head, 'cities': {slug: {'issued': issued, 'fetchedAt': fetched, 'days': [
-        {k: d[k] for k in DAY_KEYS if k in d} for d in cities[slug]['daily']['days'][:8]]} for slug in places['home']}})
+        {k: d[k] for k in DAY_KEYS if k in d} for d in result[places['codes'][places['slugs'][slug]]]['daily']['days'][:8]]} for slug in places['home']}})
     summary = provincias.summary(result, fetched)
     if not summary['days']:
         raise ValueError('no date covers every province')

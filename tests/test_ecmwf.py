@@ -21,7 +21,7 @@ def towns():
             'canary': np.array([False, True]), 'slugs': {'madrid': 0, 'santa-cruz-de-tenerife': 1}, 'home': ['madrid']}
 
 
-def store(rain_at=None, temperature=10.0, last=168):
+def store(rain_at=None, temperature=10.0, last=192):
     """A flat forecast: clear sky, 10 degrees, and rain only in the block that ends at `rain_at` hours."""
     n, data = 2, {'run': ecmwf.iso(RUN), 'win': {}, 'prob': {}, 'trend': {}}
     flat = lambda v: np.full(n, v, dtype=np.float32)
@@ -33,11 +33,11 @@ def store(rain_at=None, temperature=10.0, last=168):
             'gust': flat(10), 'lc': flat(1 if wet else 0), 'mc': flat(0), 'hc': flat(0), 'cape': flat(0),
             'p': flat(80 if wet else 0), 'mm': flat(6 if wet else 0), 'len': np.float32(step - previous)}
         previous = step
-    for i in range(7):
+    for i in range(8):
         day = (RUN + timedelta(days=i)).date().isoformat()
         wet = rain_at is not None and (RUN + timedelta(hours=rain_at - 1)).date().isoformat() == day
         data['prob'][day] = flat(85 if wet else 0)
-    for i in range(7, 15):
+    for i in range(8, 15):
         data['trend'][(RUN + timedelta(days=i)).date().isoformat()] = {
             'p': flat(20), 'mm': flat(0.4), 'max': flat(12), 'min': flat(4), 'maxLow': flat(9), 'maxHigh': flat(15), 'cloud': flat(0.5)}
     return data
@@ -97,7 +97,7 @@ class Forecast(unittest.TestCase):
         for code, entry in result().items():
             days = entry['daily']['days']
             self.assertEqual([d['date'] for d in days], [(RUN + timedelta(days=i)).date().isoformat() for i in range(15)], code)
-            self.assertEqual([bool(d.get('trend')) for d in days], [False] * 7 + [True] * 8)
+            self.assertEqual([bool(d.get('trend')) for d in days], [False] * 8 + [True] * 7)
             at = entry['hourly']['at']
             self.assertEqual(at, sorted(set(at)))
             self.assertEqual(at[24:72], list(range(24, 72)))
@@ -114,6 +114,13 @@ class Forecast(unittest.TestCase):
         self.assertGreaterEqual(day['rainProbability'], max(p['rainProbability'] for p in day['periods']))
         self.assertEqual([a - 24 for a, p in zip(hours['at'], hours['rain']) if p], [13, 14, 15])
         self.assertAlmostEqual(sum(hours['mm']), 6)
+
+    def test_a_rainy_day_without_a_clear_moment_shows_rain_in_its_likeliest_part(self):
+        data = store(rain_at=39)
+        for block in data['win'].values():
+            block['p'] = np.minimum(block['p'], 30)
+        day = ecmwf.entries(ecmwf.forecast(data, towns(), False), ecmwf.iso(RUN), ecmwf.iso(RUN))['28079']['daily']['days'][1]
+        self.assertEqual([p['period'] for p in day['periods'] if 'lluvia' in p['sky']], ['12-18'])
 
     def test_night_hours_are_marked(self):
         hours = result()['28079']['hourly']
@@ -142,7 +149,7 @@ class Publishing(unittest.TestCase):
             path = Path(folder) / 'store.npz'
             ecmwf.save_store(path, store())
             back = ecmwf.load_store(path, 2)
-            self.assertEqual((back['run'], len(back['win']), len(back['trend'])), (ecmwf.iso(RUN), len(store()['win']), 8))
+            self.assertEqual((back['run'], len(back['win']), len(back['trend'])), (ecmwf.iso(RUN), len(store()['win']), 7))
             self.assertIsNone(ecmwf.load_store(path, 3)['run'])   # another list of towns: start again
 
     def test_files_replace_the_previous_ones(self):
