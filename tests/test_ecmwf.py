@@ -133,6 +133,10 @@ class Forecast(unittest.TestCase):
         dates = [d['date'] for d in result(last=138)['28079']['daily']['days'] if not d.get('trend')]
         self.assertEqual(dates[-1], '2027-01-01')
 
+    def test_in_the_cold_it_never_feels_warmer_than_the_minimum(self):
+        for entry in result(temperature=5).values():
+            self.assertTrue(all(d['feelsMin'] <= d['min'] for d in entry['daily']['days'] if 'feelsMin' in d))
+
     def test_cold_rain_is_snow(self):
         day = result(rain_at=39, temperature=-2)['28079']['daily']['days'][1]
         self.assertIn('nieve', day['sky'])

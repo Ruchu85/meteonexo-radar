@@ -529,6 +529,9 @@ def forecast(store, places, zone):
         strongest = winds.argmax(axis=0)
         directions = np.stack([compass(w['u'], w['v']) for w in blocks])
         feels, rhs = np.stack([h['feels'] for h in items]), np.stack([h['rh'] for h in items])
+        # The coldest moment may fall between two hours: without heat it never feels warmer than the minimum of the day.
+        coldest = np.min([w['mn'] for w in blocks], axis=0)
+        feels_min = np.where(coldest <= 25, np.minimum(feels.min(axis=0), coldest), feels.min(axis=0))
         parts = []
         for quarter in range(4):
             part = [h for h in items if h['hour'] // 6 == quarter]
@@ -556,7 +559,7 @@ def forecast(store, places, zone):
                      'code': sky_of(blocks, items, probability, WET_DAY), 'p': probability, 'mm': np.sum([w['mm'] for w in blocks], axis=0),
                      'wind': winds.max(axis=0), 'dir': np.take_along_axis(directions, strongest[None], 0)[0],
                      'gust': np.maximum(np.max([w['gust'] for w in blocks], axis=0) * 3.6, winds.max(axis=0)),
-                     'feelsMax': feels.max(axis=0), 'feelsMin': feels.min(axis=0), 'rhMin': rhs.min(axis=0), 'rhMax': rhs.max(axis=0),
+                     'feelsMax': feels.max(axis=0), 'feelsMin': feels_min, 'rhMin': rhs.min(axis=0), 'rhMax': rhs.max(axis=0),
                      'periods': periods})
     last = days[-1]['date'] if days else ''
     for key in sorted(store['trend']):
