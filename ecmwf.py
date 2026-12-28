@@ -493,8 +493,9 @@ def forecast(store, places, zone):
         low, high = np.min([w['mn'] for w in day_blocks], axis=0), np.max([w['mx'] for w in day_blocks], axis=0)
         t, rh, wind = np.clip(fine['t'][i], low, high), np.clip(fine['rh'][i], 1, 100), np.clip(fine['wind'][i], 0, None)
         clouds = [np.clip(fine[k][i], 0, 1) for k in ('lc', 'mc', 'hc')]
-        code = with_rain(cloud_code(*clouds), block['p'] >= WET_BLOCK, block['heavy'], block['snow'], block['storm'])
-        hours.append({'date': moment.date(), 'hour': moment.hour, 'size': size, 't': t, 'feels': feels_like(t, wind, rh), 'rh': rh,
+        clear = cloud_code(*clouds)
+        code = with_rain(clear, block['p'] >= WET_BLOCK, block['heavy'], block['snow'], block['storm'])
+        hours.append({'block': block, 'clear': clear, 'date': moment.date(), 'hour': moment.hour, 'size': size, 't': t, 'feels': feels_like(t, wind, rh), 'rh': rh,
                       'p': block['p'], 'mm': block['mm'] * size / block['len'], 'code': code, 'night': is_night(middle, lat, lng),
                       'wind': wind, 'dir': compass(block['u'], block['v']), 'gust': np.maximum(block['gust'] * 3.6, wind),
                       'cloud': 100 * (1 - (1 - clouds[0]) * (1 - clouds[1]) * (1 - clouds[2]))})
@@ -550,6 +551,12 @@ def forecast(store, places, zone):
         for quarter, part, inside, p in parts:
             part_wind = np.stack([w['wind'] for w in inside])
             top = part_wind.argmax(axis=0)
+            # The same inside a part drawn with rain: at least its likeliest hours carry it too.
+            most = np.max([w['p'] for w in inside], axis=0)
+            needed = np.where(p >= threshold, np.minimum(WET_BLOCK, most), WET_BLOCK)
+            for h in part:
+                w = h['block']
+                h['code'] = with_rain(h['clear'], (h['p'] >= needed) & (h['p'] > 0), w['heavy'], w['snow'], w['storm'])
             periods.append({'id': f'{quarter * 6:02d}-{quarter * 6 + 6:02d}', 'code': sky_of(inside, part, p, threshold),
                             'night': np.mean([h['night'] for h in part], axis=0) > 0.5, 'p': p, 'mm': np.sum([w['mm'] for w in inside], axis=0),
                             't': np.mean([h['t'] for h in part], axis=0), 'wind': part_wind.max(axis=0),

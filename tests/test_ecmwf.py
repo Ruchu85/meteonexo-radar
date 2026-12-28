@@ -122,8 +122,10 @@ class Forecast(unittest.TestCase):
         data = store(rain_at=39)
         for block in data['win'].values():
             block['p'] = np.minimum(block['p'], 30)
-        day = ecmwf.entries(ecmwf.forecast(data, towns(), False), ecmwf.iso(RUN), ecmwf.iso(RUN))['28079']['daily']['days'][1]
+        madrid = ecmwf.entries(ecmwf.forecast(data, towns(), False), ecmwf.iso(RUN), ecmwf.iso(RUN))['28079']
+        day, hours = madrid['daily']['days'][1], madrid['hourly']
         self.assertEqual([p['period'] for p in day['periods'] if 'lluvia' in p['sky']], ['12-18'])
+        self.assertEqual([a - 24 for a, sky in zip(hours['at'], hours['sky']) if abs(sky) > 17], [13, 14, 15])
 
     def test_night_hours_are_marked(self):
         hours = result()['28079']['hourly']

@@ -98,6 +98,17 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: python avisos.py
+      # The website reads the whole forecast from here. If its copy could not be restored, publishing would delete it:
+      # better one more cycle with the previous site.
+      - id: forecast
+        if: ${{ !cancelled() }}
+        run: |
+          url=https://ruchu85.github.io/meteonexo-radar/prevision/index.json
+          if [ -f ecmwf-data/prevision/index.json ] || ! curl -sf --retry 3 -o /dev/null "$url"; then
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sin copia de la prevision ECMWF: no se publica en este ciclo"
+          fi
       # Publish whatever is good even if the OPERA step failed (the last good radar manifest is preserved).
       - if: ${{ !cancelled() }}
         run: python scripts/build_site.py data site
@@ -108,7 +119,7 @@ jobs:
       # deploy-pages looks the artifact up a few seconds after the upload and GitHub sometimes does not list
       # it yet ("No artifacts named github-pages were found"): about 1 run in 9. One retry after 30 s.
       - id: deploy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.forecast.outputs.ready == '1' }}
         continue-on-error: true
         uses: actions/deploy-pages@v4
       - name: Esperar antes de reintentar la publicacion
