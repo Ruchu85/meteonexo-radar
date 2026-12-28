@@ -31,6 +31,14 @@ class BundleTest(unittest.TestCase):
         days = mu.documents(DAILY)['01001']['prediccion']['dia']
         self.assertTrue(all(isinstance(day['estadoCielo'], list) for day in days))
 
+    def test_whole_day_rain_probability_of_the_last_days_is_kept(self):
+        # Days 5-7 have no periods and the bundle gives a bare number instead of a list.
+        result, _ = mu.entries(mu.documents(DAILY), mu.documents(HOURLY), 'x')
+        for code, entry in result.items():
+            self.assertTrue(all(day['rainProbability'] is not None for day in entry['daily']['days']), code)
+        bare = {'prediccion': {'dia': [{'fecha': '2027-01-02', 'prob_precipitacion': 80}]}}
+        self.assertEqual(aemet.parse_daily([mu.from_bundle(bare)], '28079')['days'][0]['rainProbability'], 80)
+
     def test_the_site_parser_reads_every_municipality(self):
         result, skipped = mu.entries(mu.documents(DAILY), mu.documents(HOURLY), '2026-11-26T09:10:00Z')
         self.assertEqual(skipped, [])

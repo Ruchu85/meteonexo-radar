@@ -60,6 +60,9 @@ def from_bundle(node):
             value = from_bundle(value)
             if name in LISTS and isinstance(value, dict):
                 value = [value]
+            elif name in LISTS and value not in (None, '') and not isinstance(value, (list, dict)):
+                # Whole-day entries without a period (days 5-7) come as a bare value: <prob_precipitacion>80</...>
+                value = [{'value': value}]
             out[name] = value
         return out
     if isinstance(node, list):
