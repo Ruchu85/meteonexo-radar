@@ -127,6 +127,21 @@ class Forecast(unittest.TestCase):
         self.assertEqual([p['period'] for p in day['periods'] if 'lluvia' in p['sky']], ['12-18'])
         self.assertEqual([a - 24 for a, sky in zip(hours['at'], hours['sky']) if abs(sky) > 17], [13, 14, 15])
 
+    def test_the_hour_shared_by_two_days_follows_its_own_day(self):
+        madrid = result(rain_at=48)['28079']   # 21-24 UTC of the second day: 22-01 in Madrid
+        hours, days = madrid['hourly'], madrid['daily']['days']
+        self.assertEqual([a - 24 for a, p in zip(hours['at'], hours['rain']) if p], [22, 23])
+        self.assertAlmostEqual(sum(hours['mm']), 6)
+        self.assertEqual((days[1]['rainMm'], days[2]['rainMm'], days[2]['rainProbability']), (6, 0, 0))
+
+    def test_the_day_is_rain_or_snow_like_the_part_that_shows_it(self):
+        data = store(rain_at=39)
+        cold = data['win'][ecmwf.iso(RUN + timedelta(hours=45))]
+        cold.update(t=np.full(2, -4, np.float32), p=np.full(2, 20, np.float32), mm=np.full(2, 9, np.float32))
+        day = ecmwf.entries(ecmwf.forecast(data, towns(), False), ecmwf.iso(RUN), ecmwf.iso(RUN))['28079']['daily']['days'][1]
+        self.assertEqual([p['period'] for p in day['periods'] if 'lluvia' in p['sky']], ['12-18'])
+        self.assertIn('lluvia', day['sky'])
+
     def test_night_hours_are_marked(self):
         hours = result()['28079']['hourly']
         self.assertTrue(all((sky < 0) == (at % 24 < 8 or at % 24 >= 18) for at, sky in zip(hours['at'][24:48], hours['sky'][24:48]) if at % 24 not in (8, 17)))

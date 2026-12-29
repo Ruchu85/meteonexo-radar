@@ -483,31 +483,39 @@ def forecast(store, places, zone):
     hour_slots = [(moment, size) for day in by_day for moment, size in slots(day)]
     middles = [clock(m) + (size / 2 if size > 1 else 0) for m, size in hour_slots]
     fine = {k: smooth_hours(times, v, middles) for k, v in series.items()}
-    hours = []
+    hours, shared = [], {}
     for i, (moment, size) in enumerate(hour_slots):
         middle = moment.astimezone(UTC) + timedelta(hours=size / 2)
-        block = next((w for w in windows if w['start'] <= middle < w['end']), None)
-        if block is None:
-            continue
+        # The blocks do not start at midnight in Spain: the hour they share between two days takes the nearest block of
+        # its own day, so that no hour gives more rain than its day.
         day_blocks = by_day[moment.date()]
+        away = lambda w: max((w['start'] - middle).total_seconds(), (middle - w['end']).total_seconds(), 0)
+        block = min(day_blocks, key=away)
+        if away(block) > 5400:
+            continue
+        shared[id(block)] = shared.get(id(block), 0) + size
         low, high = np.min([w['mn'] for w in day_blocks], axis=0), np.max([w['mx'] for w in day_blocks], axis=0)
         t, rh, wind = np.clip(fine['t'][i], low, high), np.clip(fine['rh'][i], 1, 100), np.clip(fine['wind'][i], 0, None)
         clouds = [np.clip(fine[k][i], 0, 1) for k in ('lc', 'mc', 'hc')]
         clear = cloud_code(*clouds)
         code = with_rain(clear, block['p'] >= WET_BLOCK, block['heavy'], block['snow'], block['storm'])
         hours.append({'block': block, 'clear': clear, 'date': moment.date(), 'hour': moment.hour, 'size': size, 't': t, 'feels': feels_like(t, wind, rh), 'rh': rh,
-                      'p': block['p'], 'mm': block['mm'] * size / block['len'], 'code': code, 'night': is_night(middle, lat, lng),
+                      'p': block['p'], 'mm': block['mm'] * size, 'code': code, 'night': is_night(middle, lat, lng),
                       'wind': wind, 'dir': compass(block['u'], block['v']), 'gust': np.maximum(block['gust'] * 3.6, wind),
                       'cloud': 100 * (1 - (1 - clouds[0]) * (1 - clouds[1]) * (1 - clouds[2]))})
 
-    def sky_of(blocks, items, probability, threshold):
-        """Average sky of some hours plus the rain of their blocks."""
+    for h in hours:
+        h['mm'] = h['mm'] / shared[id(h['block'])]
+
+    def sky_of(blocks, items, probability, threshold, drawn=None):
+        """Average sky of some hours plus the rain of their blocks. `drawn`: which blocks decide between rain and snow."""
         light = np.stack([~h['night'] for h in items]).astype(float) + 0.05
         code = np.average(np.stack([cover_rank(h) for h in items]), axis=0, weights=light)
         total = np.sum([w['mm'] for w in blocks], axis=0)
-        weight = np.stack([w['mm'] + 1e-6 for w in blocks])
+        chosen = np.ones((len(blocks), mask.sum())) if drawn is None else np.stack(drawn) + 1e-6
+        weight = np.stack([w['mm'] + 1e-6 for w in blocks]) * chosen
         snow = np.average(np.stack([w['snow'] for w in blocks]).astype(float), axis=0, weights=weight) >= 0.5
-        storm = np.any([w['storm'] for w in blocks], axis=0)
+        storm = np.any([w['storm'] & (c > 0.5) for w, c in zip(blocks, chosen)], axis=0)
         heavy = (total >= 2) | np.any([w['heavy'] for w in blocks], axis=0)
         return with_rain(cover_code(code), probability >= threshold, heavy, snow, storm)
 
@@ -547,8 +555,9 @@ def forecast(store, places, zone):
         likeliest = np.max([p for *_, p in parts], axis=0) if parts else np.zeros(mask.sum())
         probability = np.maximum(store['prob'][key][mask], likeliest)
         threshold = np.where(probability >= WET_DAY, np.minimum(WET_BLOCK, likeliest), WET_BLOCK)
-        periods = []
+        periods, drawn = [], {}
         for quarter, part, inside, p in parts:
+            drawn.update({id(w): (p >= threshold).astype(float) for w in inside})
             part_wind = np.stack([w['wind'] for w in inside])
             top = part_wind.argmax(axis=0)
             # The same inside a part drawn with rain: at least its likeliest hours carry it too.
@@ -563,7 +572,7 @@ def forecast(store, places, zone):
                             'dir': np.take_along_axis(np.stack([compass(w['u'], w['v']) for w in inside]), top[None], 0)[0],
                             'gust': np.max([w['gust'] for w in inside], axis=0) * 3.6})
         days.append({'date': key, 'max': np.max([w['mx'] for w in blocks], axis=0), 'min': np.min([w['mn'] for w in blocks], axis=0),
-                     'code': sky_of(blocks, items, probability, WET_DAY), 'p': probability, 'mm': np.sum([w['mm'] for w in blocks], axis=0),
+                     'code': sky_of(blocks, items, probability, WET_DAY, [drawn.get(id(w), np.zeros(mask.sum())) for w in blocks]), 'p': probability, 'mm': np.sum([w['mm'] for w in blocks], axis=0),
                      'wind': winds.max(axis=0), 'dir': np.take_along_axis(directions, strongest[None], 0)[0],
                      'gust': np.maximum(np.max([w['gust'] for w in blocks], axis=0) * 3.6, winds.max(axis=0)),
                      'feelsMax': feels.max(axis=0), 'feelsMin': feels_min, 'rhMin': rhs.min(axis=0), 'rhMax': rhs.max(axis=0),
