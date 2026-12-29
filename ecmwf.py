@@ -332,6 +332,8 @@ def fetch(run, places, store, workers, backfill_from):
             'maxLow': np.percentile(maxima, 10, axis=0), 'maxHigh': np.percentile(maxima, 90, axis=0),
             'cloud': np.median(as_share(done[run, 'enfo', noon]['tcc']), axis=0)}
     store['run'] = iso(run)
+    if last_step(run) == 360:
+        store['long'] = iso(run)
     oldest = iso(run - timedelta(hours=30))
     store['win'] = {k: v for k, v in store['win'].items() if k > oldest}
     today = (run - timedelta(days=1)).date().isoformat()
@@ -341,7 +343,7 @@ def fetch(run, places, store, workers, backfill_from):
 
 
 def save_store(path, store):
-    flat = {'run': np.array(store['run']), 'version': np.array(STORE_VERSION)}
+    flat = {'run': np.array(store['run']), 'long': np.array(store.get('long') or ''), 'version': np.array(STORE_VERSION)}
     for key, fields in store['win'].items():
         for name, value in fields.items():
             flat[f'win|{key}|{name}'] = np.asarray(value, dtype=np.float32)
@@ -356,12 +358,12 @@ def save_store(path, store):
 
 
 def load_store(path, count):
-    empty = {'run': None, 'win': {}, 'prob': {}, 'trend': {}}
+    empty = {'run': None, 'long': '', 'win': {}, 'prob': {}, 'trend': {}}
     try:
         with np.load(path) as raw:
             if int(raw['version']) != STORE_VERSION:
                 return empty
-            store = {**empty, 'run': str(raw['run']), 'win': {}, 'prob': {}, 'trend': {}}
+            store = {**empty, 'run': str(raw['run']), 'long': str(raw['long']) if 'long' in raw.files else '', 'win': {}, 'prob': {}, 'trend': {}}
             for name in raw.files:
                 parts = name.split('|')
                 if len(parts) < 2:
@@ -496,12 +498,18 @@ def forecast(store, places, zone):
         shared[id(block)] = shared.get(id(block), 0) + size
         low, high = np.min([w['mn'] for w in day_blocks], axis=0), np.max([w['mx'] for w in day_blocks], axis=0)
         t, rh, wind = np.clip(fine['t'][i], low, high), np.clip(fine['rh'][i], 1, 100), np.clip(fine['wind'][i], 0, None)
+        nearest = min(windows, key=lambda w: abs(clock(w['end']) - middles[i]))
+        blow, towards = wind, compass(nearest['u'], nearest['v'])
+        # The model gives the wind of an instant: a three-hour slot shows the strongest it has inside.
+        for w in windows if size > 1 else ():
+            if moment <= w['end'] < moment + timedelta(hours=size):
+                blow, towards = np.maximum(wind, w['wind']), np.where(w['wind'] >= wind, compass(w['u'], w['v']), towards)
         clouds = [np.clip(fine[k][i], 0, 1) for k in ('lc', 'mc', 'hc')]
         clear = cloud_code(*clouds)
         code = with_rain(clear, block['p'] >= WET_BLOCK, block['heavy'], block['snow'], block['storm'])
         hours.append({'block': block, 'clear': clear, 'date': moment.date(), 'hour': moment.hour, 'size': size, 't': t, 'feels': feels_like(t, wind, rh), 'rh': rh,
                       'p': block['p'], 'mm': block['mm'] * size, 'code': code, 'night': is_night(middle, lat, lng),
-                      'wind': wind, 'dir': compass(block['u'], block['v']), 'gust': np.maximum(block['gust'] * 3.6, wind),
+                      'wind': blow, 'dir': towards, 'gust': np.maximum(block['gust'] * 3.6, blow),
                       'cloud': 100 * (1 - (1 - clouds[0]) * (1 - clouds[1]) * (1 - clouds[2]))})
 
     for h in hours:
@@ -519,6 +527,11 @@ def forecast(store, places, zone):
         heavy = (total >= 2) | np.any([w['heavy'] for w in blocks], axis=0)
         return with_rain(cover_code(code), probability >= threshold, heavy, snow, storm)
 
+    def strongest(items):
+        """Wind of some hours, the same ones the page lists: the last block of a day ends in the next one."""
+        winds = np.stack([h['wind'] for h in items])
+        return winds.max(axis=0), np.take_along_axis(np.stack([h['dir'] for h in items]), winds.argmax(axis=0)[None], 0)[0]
+
     def cover_rank(h):
         return h['cover']
 
@@ -534,9 +547,7 @@ def forecast(store, places, zone):
         key = day.isoformat()
         if key not in store['prob'] or not items:
             continue
-        winds = np.stack([w['wind'] for w in blocks])
-        strongest = winds.argmax(axis=0)
-        directions = np.stack([compass(w['u'], w['v']) for w in blocks])
+        wind, direction = strongest(items)
         feels, rhs = np.stack([h['feels'] for h in items]), np.stack([h['rh'] for h in items])
         # The coldest moment may fall between two hours: without heat it never feels warmer than the minimum of the day.
         coldest = np.min([w['mn'] for w in blocks], axis=0)
@@ -558,8 +569,7 @@ def forecast(store, places, zone):
         periods, drawn = [], {}
         for quarter, part, inside, p in parts:
             drawn.update({id(w): (p >= threshold).astype(float) for w in inside})
-            part_wind = np.stack([w['wind'] for w in inside])
-            top = part_wind.argmax(axis=0)
+            part_wind, part_direction = strongest(part)
             # The same inside a part drawn with rain: at least its likeliest hours carry it too.
             most = np.max([w['p'] for w in inside], axis=0)
             needed = np.where(p >= threshold, np.minimum(WET_BLOCK, most), WET_BLOCK)
@@ -568,13 +578,11 @@ def forecast(store, places, zone):
                 h['code'] = with_rain(h['clear'], (h['p'] >= needed) & (h['p'] > 0), w['heavy'], w['snow'], w['storm'])
             periods.append({'id': f'{quarter * 6:02d}-{quarter * 6 + 6:02d}', 'code': sky_of(inside, part, p, threshold),
                             'night': np.mean([h['night'] for h in part], axis=0) > 0.5, 'p': p, 'mm': np.sum([w['mm'] for w in inside], axis=0),
-                            't': np.mean([h['t'] for h in part], axis=0), 'wind': part_wind.max(axis=0),
-                            'dir': np.take_along_axis(np.stack([compass(w['u'], w['v']) for w in inside]), top[None], 0)[0],
-                            'gust': np.max([w['gust'] for w in inside], axis=0) * 3.6})
+                            't': np.mean([h['t'] for h in part], axis=0), 'wind': part_wind,
+                            'dir': part_direction, 'gust': np.max([h['gust'] for h in part], axis=0)})
         days.append({'date': key, 'max': np.max([w['mx'] for w in blocks], axis=0), 'min': np.min([w['mn'] for w in blocks], axis=0),
                      'code': sky_of(blocks, items, probability, WET_DAY, [drawn.get(id(w), np.zeros(mask.sum())) for w in blocks]), 'p': probability, 'mm': np.sum([w['mm'] for w in blocks], axis=0),
-                     'wind': winds.max(axis=0), 'dir': np.take_along_axis(directions, strongest[None], 0)[0],
-                     'gust': np.maximum(np.max([w['gust'] for w in blocks], axis=0) * 3.6, winds.max(axis=0)),
+                     'wind': wind, 'dir': direction, 'gust': np.max([h['gust'] for h in items], axis=0),
                      'feelsMax': feels.max(axis=0), 'feelsMin': feels_min, 'rhMin': rhs.min(axis=0), 'rhMax': rhs.max(axis=0),
                      'periods': periods})
     last = days[-1]['date'] if days else ''
@@ -698,6 +706,13 @@ def publish(folder, result, places, issued, fetched):
     shutil.rmtree(old, ignore_errors=True)
 
 
+def runs_needed(run, store):
+    """The 06 and 18 UTC runs reach six days and the page says that the rest is six hours older: if that longer run was
+    missed, it goes first."""
+    before = run - timedelta(hours=6)
+    return [before, run] if last_step(run) < 360 and store['long'] != iso(before) else [run]
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s', stream=sys.stdout)
@@ -726,8 +741,7 @@ def main():
         if not run:
             LOG.info('No newer run than %s', current and iso(current))
             return 0
-        # The 06 and 18 UTC runs reach six days: without a stored trend, the longer run before them goes first.
-        runs = [run - timedelta(hours=6), run] if last_step(run) < 360 and not store['trend'] else [run]
+        runs = runs_needed(run, store)
         for each in runs:
             store = fetch(each, places, store, args.workers, datetime(each.year, each.month, each.day, tzinfo=UTC))
         save_store(folder / 'store.npz', store)

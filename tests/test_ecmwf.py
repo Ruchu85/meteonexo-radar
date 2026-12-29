@@ -142,6 +142,27 @@ class Forecast(unittest.TestCase):
         self.assertEqual([p['period'] for p in day['periods'] if 'lluvia' in p['sky']], ['12-18'])
         self.assertIn('lluvia', day['sky'])
 
+    def test_the_wind_of_a_day_is_the_strongest_of_its_own_hours(self):
+        for end in (48, 96):   # 01 of the next day in Madrid, with one-hour and with three-hour columns
+            data = store()
+            data['win'][ecmwf.iso(RUN + timedelta(hours=end))]['u'] = np.full(2, -20, np.float32)
+            entry = ecmwf.entries(ecmwf.forecast(data, towns(), False), ecmwf.iso(RUN), ecmwf.iso(RUN))['28079']
+            days, hours = entry['daily']['days'], entry['hourly']
+            for i, day in enumerate(days[:8]):
+                own = [w for a, w in zip(hours['at'], hours['wind']) if a // 24 == i]
+                self.assertEqual(day['windSpeed'], max(own), (end, day['date']))
+                self.assertEqual(max(p['windSpeed'] for p in day['periods']), max(own))
+                self.assertGreaterEqual(day['gust'], day['windSpeed'])
+            self.assertEqual((days[end // 24]['windSpeed'], days[end // 24]['windDirection']), (74, 'E'))
+            self.assertLess(days[end // 24 - 1]['windSpeed'], 60)
+
+    def test_a_missed_long_run_goes_first(self):
+        at = lambda hour: RUN + timedelta(hours=hour)
+        self.assertEqual(ecmwf.runs_needed(at(18), {'long': ecmwf.iso(at(12))}), [at(18)])
+        self.assertEqual(ecmwf.runs_needed(at(18), {'long': ecmwf.iso(at(0))}), [at(12), at(18)])
+        self.assertEqual(ecmwf.runs_needed(at(6), {'long': ''}), [at(0), at(6)])
+        self.assertEqual(ecmwf.runs_needed(at(12), {'long': ''}), [at(12)])
+
     def test_night_hours_are_marked(self):
         hours = result()['28079']['hourly']
         self.assertTrue(all((sky < 0) == (at % 24 < 8 or at % 24 >= 18) for at, sky in zip(hours['at'][24:48], hours['sky'][24:48]) if at % 24 not in (8, 17)))
@@ -171,9 +192,9 @@ class Publishing(unittest.TestCase):
     def test_store_survives_a_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'store.npz'
-            ecmwf.save_store(path, store())
+            ecmwf.save_store(path, {**store(), 'long': 'x'})
             back = ecmwf.load_store(path, 2)
-            self.assertEqual((back['run'], len(back['win']), len(back['trend'])), (ecmwf.iso(RUN), len(store()['win']), 8))
+            self.assertEqual((back['run'], back['long'], len(back['win']), len(back['trend'])), (ecmwf.iso(RUN), 'x', len(store()['win']), 8))
             self.assertIsNone(ecmwf.load_store(path, 3)['run'])   # another list of towns: start again
 
     def test_files_replace_the_previous_ones(self):
