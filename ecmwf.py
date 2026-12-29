@@ -561,7 +561,7 @@ def forecast(store, places, zone):
                 continue
             most = np.max([w['p'] for w in inside], axis=0)
             parts.append((quarter, part, inside, most if p is None or np.isnan(p[mask]).any() else np.maximum(p[mask], most)))
-        # A rainy day may have no single block at 40 %: then its likeliest block carries the rain, so that the
+        # The day is drawn with rain when any of its parts is. A rainy day may have no single block at 40 %: then its likeliest block carries the rain, so that the
         # day and its parts tell the same story.
         likeliest = np.max([p for *_, p in parts], axis=0) if parts else np.zeros(mask.sum())
         probability = np.maximum(store['prob'][key][mask], likeliest)
@@ -581,7 +581,7 @@ def forecast(store, places, zone):
                             't': np.mean([h['t'] for h in part], axis=0), 'wind': part_wind,
                             'dir': part_direction, 'gust': np.max([h['gust'] for h in part], axis=0)})
         days.append({'date': key, 'max': np.max([w['mx'] for w in blocks], axis=0), 'min': np.min([w['mn'] for w in blocks], axis=0),
-                     'code': sky_of(blocks, items, probability, WET_DAY, [drawn.get(id(w), np.zeros(mask.sum())) for w in blocks]), 'p': probability, 'mm': np.sum([w['mm'] for w in blocks], axis=0),
+                     'code': sky_of(blocks, items, likeliest, threshold, [drawn.get(id(w), np.zeros(mask.sum())) for w in blocks]), 'p': probability, 'mm': np.sum([w['mm'] for w in blocks], axis=0),
                      'wind': wind, 'dir': direction, 'gust': np.max([h['gust'] for h in items], axis=0),
                      'feelsMax': feels.max(axis=0), 'feelsMin': feels_min, 'rhMin': rhs.min(axis=0), 'rhMax': rhs.max(axis=0),
                      'periods': periods})
@@ -608,6 +608,11 @@ def tenths(values):
     return [int(v) if v == int(v) else v for v in np.round(values.astype(float), 1).tolist()]
 
 
+def hundredths(values):
+    """Hours: the page adds them up in columns, which with tenths would not give the total of the day."""
+    return [int(v) if v == int(v) else v for v in np.round(values.astype(float), 2).tolist()]
+
+
 def fives(values):
     """50 runs do not support a finer figure than 5 % steps; 1-4 % and 96-99 % keep a visible doubt."""
     v = np.asarray(values, dtype=float)
@@ -621,7 +626,7 @@ def entries(data, issued, fetched):
     start = hours[0]['date']
     offsets = [(h['date'] - start).days * 24 + h['hour'] for h in hours]
     columns = {'temp': [whole(h['t']) for h in hours], 'feels': [whole(h['feels']) for h in hours], 'rain': [fives(h['p']) for h in hours],
-               'mm': [tenths(h['mm']) for h in hours], 'rh': [whole(h['rh']) for h in hours], 'wind': [whole(h['wind']) for h in hours],
+               'mm': [hundredths(h['mm']) for h in hours], 'rh': [whole(h['rh']) for h in hours], 'wind': [whole(h['wind']) for h in hours],
                'dir': [h['dir'].tolist() for h in hours], 'gust': [whole(h['gust']) for h in hours], 'cloud': [whole(h['cloud']) for h in hours],
                'sky': [np.where(h['night'], -h['code'], h['code']).astype(int).tolist() for h in hours]}
     ready = []

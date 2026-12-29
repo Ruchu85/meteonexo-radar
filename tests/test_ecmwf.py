@@ -127,6 +127,16 @@ class Forecast(unittest.TestCase):
         self.assertEqual([p['period'] for p in day['periods'] if 'lluvia' in p['sky']], ['12-18'])
         self.assertEqual([a - 24 for a, sky in zip(hours['at'], hours['sky']) if abs(sky) > 17], [13, 14, 15])
 
+    def test_a_day_with_a_part_drawn_with_rain_is_drawn_with_rain(self):
+        data = store(rain_at=39)
+        for block in data['win'].values():
+            block['p'] = np.minimum(block['p'], 40)
+        for share in data['prob'].values():
+            np.minimum(share, 45, out=share)
+        day = ecmwf.entries(ecmwf.forecast(data, towns(), False), ecmwf.iso(RUN), ecmwf.iso(RUN))['28079']['daily']['days'][1]
+        self.assertEqual((day['rainProbability'], [p['period'] for p in day['periods'] if 'lluvia' in p['sky']]), (45, ['12-18']))
+        self.assertIn('lluvia', day['sky'])
+
     def test_the_hour_shared_by_two_days_follows_its_own_day(self):
         madrid = result(rain_at=48)['28079']   # 21-24 UTC of the second day: 22-01 in Madrid
         hours, days = madrid['hourly'], madrid['daily']['days']
