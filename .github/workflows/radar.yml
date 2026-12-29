@@ -104,7 +104,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           url=https://ruchu85.github.io/meteonexo-radar/prevision/index.json
-          if [ -f ecmwf-data/prevision/index.json ] || ! curl -sf --retry 3 -o /dev/null "$url"; then
+          # Only a plain 404 means that there was no forecast to lose; a network failure does not.
+          if [ -f ecmwf-data/prevision/index.json ] || [ "$(curl -s --retry 3 -o /dev/null -w '%{http_code}' "$url")" = 404 ]; then
             echo "ready=1" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Sin copia de la prevision ECMWF: no se publica en este ciclo"
