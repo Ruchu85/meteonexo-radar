@@ -689,6 +689,14 @@ def write(path, data):
 DAY_KEYS = ('date', 'max', 'min', 'sky', 'skyCode', 'rainProbability', 'trend')
 
 
+def short_day(day, i):
+    """A day for the map of the home page. The first ones keep their parts: what is already over is not announced."""
+    out = {k: day[k] for k in DAY_KEYS if k in day}
+    if i < 3 and 'periods' in day:
+        out['periods'] = [{k: p[k] for k in ('period', 'sky', 'skyCode', 'rainProbability')} for p in day['periods']]
+    return out
+
+
 def publish(folder, result, places, issued, fetched):
     """Everything goes to a temporary folder that replaces the published one in a single move."""
     target, staging, old = folder / FOLDER, folder / (FOLDER + '.new'), folder / (FOLDER + '.old')
@@ -699,7 +707,7 @@ def publish(folder, result, places, issued, fetched):
         write(staging / 'municipios' / f'{code}.json', entry)
     head = {'version': 2, 'source': 'ECMWF', 'issued': issued, 'generatedAt': fetched}
     write(staging / 'portada.json', {**head, 'cities': {slug: {'issued': issued, 'fetchedAt': fetched, 'days': [
-        {k: d[k] for k in DAY_KEYS if k in d} for d in result[places['codes'][places['slugs'][slug]]]['daily']['days'][:8]]} for slug in places['home']}})
+        short_day(d, i) for i, d in enumerate(result[places['codes'][places['slugs'][slug]]]['daily']['days'][:8])]} for slug in places['home']}})
     summary = provincias.summary(result, fetched)
     if not summary['days']:
         raise ValueError('no date covers every province')

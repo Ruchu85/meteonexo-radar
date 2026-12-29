@@ -216,6 +216,7 @@ class Publishing(unittest.TestCase):
             self.assertEqual(json.loads((root / 'index.json').read_text())['count'], 2)
             home = json.loads((root / 'portada.json').read_text(encoding='utf8'))['cities']
             self.assertEqual((list(home), len(home['madrid']['days'])), (['madrid'], 8))
+            self.assertEqual(['periods' in d for d in home['madrid']['days']], [True] * 3 + [False] * 5)
             self.assertEqual(json.loads((root / 'municipios' / '38038.json').read_text(encoding='utf8'))['source'], 'ECMWF')
 
 
